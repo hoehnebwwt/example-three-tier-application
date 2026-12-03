@@ -89,12 +89,15 @@ export async function updateTaskDueDate(id: number, due_date: string | null) {
 }
 
 export async function updateTaskCategory(id: number, category: string | null) {
-  await fetch(`${API_URL}/tasks/${id}`, {
+  const res = await fetch(`${API_URL}/tasks/${id}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ category }),
   });
+  if (!res.ok) throw new Error('Failed to update task category');
+  const updated = await res.json();
   revalidatePath('/');
+  return updated;
 }
 
 export async function deleteTask(id: number) {

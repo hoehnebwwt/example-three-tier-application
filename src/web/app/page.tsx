@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { getTasks, createTask, toggleTask, updateTaskPriority, updateTaskDueDate, updateTaskCategory, deleteTask, type Task, type FilterOptions } from './actions';
 
 export default function Home() {
@@ -9,6 +9,8 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [editingDueDateId, setEditingDueDateId] = useState<number | null>(null);
   const [editingCategoryId, setEditingCategoryId] = useState<number | null>(null);
+  const [categoryFilterInput, setCategoryFilterInput] = useState('');
+  const categoryFilterTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
     const loadTasks = async () => {
@@ -27,6 +29,16 @@ export default function Home() {
 
   const handleFilterChange = (newFilters: FilterOptions) => {
     setFilters(newFilters);
+  };
+
+  const handleCategoryFilterChange = (value: string) => {
+    setCategoryFilterInput(value);
+    if (categoryFilterTimeoutRef.current) {
+      clearTimeout(categoryFilterTimeoutRef.current);
+    }
+    categoryFilterTimeoutRef.current = setTimeout(() => {
+      handleFilterChange({ ...filters, category: value || undefined });
+    }, 300);
   };
 
   const getPriorityColor = (priority: string) => {
@@ -187,8 +199,8 @@ export default function Home() {
           <input
             type="text"
             placeholder="Filter by category"
-            value={filters.category || ''}
-            onChange={(e) => handleFilterChange({ ...filters, category: e.target.value || undefined })}
+            value={categoryFilterInput}
+            onChange={(e) => handleCategoryFilterChange(e.target.value)}
             className="rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 px-3 py-2 text-sm text-zinc-900 dark:text-zinc-50 placeholder-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-500"
           />
 
@@ -313,13 +325,9 @@ export default function Home() {
                     onBlur={(e) => {
                       handleUpdateCategory(task.id, e.target.value || null);
                     }}
-                    onChange={(e) => {
-                      if (e.key === 'Enter') {
-                        handleUpdateCategory(task.id, e.currentTarget.value || null);
-                      }
-                    }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
+                        e.preventDefault();
                         handleUpdateCategory(task.id, e.currentTarget.value || null);
                       }
                     }}

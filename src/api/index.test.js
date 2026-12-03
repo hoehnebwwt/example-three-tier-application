@@ -252,14 +252,34 @@ describe('API Endpoints', () => {
         json: jest.fn().mockReturnThis(),
       };
 
+      // Simulate the POST /tasks endpoint
       const { title, priority, due_date, category } = mockReq.body;
-      const taskPriority = priority && ['low', 'medium', 'high'].includes(priority) ? priority : 'medium';
-      const taskCategory = category && typeof category === 'string' ? category.trim() : null;
-      const { rows } = await db.query(
-        'INSERT INTO tasks (title, priority, due_date, category) VALUES ($1, $2, $3, $4) RETURNING *',
-        [title.trim(), taskPriority, due_date || null, taskCategory]
-      );
-      mockRes.status(201).json(rows[0]);
+      if (!title || typeof title !== 'string' || !title.trim()) {
+        mockRes.status(400).json({ error: 'title is required' });
+      } else {
+        if (category !== undefined && category !== null) {
+          if (typeof category !== 'string') {
+            mockRes.status(400).json({ error: 'category must be a string' });
+          } else if (category.trim().length > 100) {
+            mockRes.status(400).json({ error: 'category must not exceed 100 characters' });
+          } else {
+            const taskPriority = priority && ['low', 'medium', 'high'].includes(priority) ? priority : 'medium';
+            const taskCategory = category && typeof category === 'string' ? category.trim() : null;
+            const { rows } = await db.query(
+              'INSERT INTO tasks (title, priority, due_date, category) VALUES ($1, $2, $3, $4) RETURNING *',
+              [title.trim(), taskPriority, due_date || null, taskCategory]
+            );
+            mockRes.status(201).json(rows[0]);
+          }
+        } else {
+          const taskPriority = priority && ['low', 'medium', 'high'].includes(priority) ? priority : 'medium';
+          const { rows } = await db.query(
+            'INSERT INTO tasks (title, priority, due_date, category) VALUES ($1, $2, $3, $4) RETURNING *',
+            [title.trim(), taskPriority, due_date || null, null]
+          );
+          mockRes.status(201).json(rows[0]);
+        }
+      }
 
       expect(mockRes.status).toHaveBeenCalledWith(201);
       expect(mockRes.json).toHaveBeenCalledWith({ id: 1, title: 'Work Task', priority: 'medium', completed: false, due_date: null, category: 'Work' });
@@ -274,8 +294,11 @@ describe('API Endpoints', () => {
         json: jest.fn().mockReturnThis(),
       };
 
-      const { category } = mockReq.body;
-      if (category !== undefined && category !== null) {
+      // Simulate the POST /tasks endpoint validation
+      const { title, category } = mockReq.body;
+      if (!title || typeof title !== 'string' || !title.trim()) {
+        mockRes.status(400).json({ error: 'title is required' });
+      } else if (category !== undefined && category !== null) {
         if (typeof category !== 'string') {
           mockRes.status(400).json({ error: 'category must be a string' });
         } else if (category.trim().length > 100) {
