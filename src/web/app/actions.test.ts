@@ -10,7 +10,7 @@ jest.mock('next/cache', () => ({
 // Mock fetch globally
 global.fetch = jest.fn();
 
-const { getTasks, createTask, toggleTask, updateTaskPriority, updateTaskDueDate } = require('./actions');
+const { getTasks, createTask, toggleTask, updateTaskPriority, updateTaskDueDate, updateTaskCategory } = require('./actions');
 const { revalidatePath } = require('next/cache');
 
 describe('Task Actions', () => {
@@ -22,8 +22,8 @@ describe('Task Actions', () => {
   describe('getTasks', () => {
     test('should fetch all tasks without filters', async () => {
       const mockTasks = [
-        { id: 1, title: 'Task 1', completed: false, priority: 'medium', created_at: '2024-01-01', due_date: null },
-        { id: 2, title: 'Task 2', completed: true, priority: 'high', created_at: '2024-01-02', due_date: '2024-01-15' }
+        { id: 1, title: 'Task 1', completed: false, priority: 'medium', created_at: '2024-01-01', due_date: null, category: null },
+        { id: 2, title: 'Task 2', completed: true, priority: 'high', created_at: '2024-01-02', due_date: '2024-01-15', category: 'Work' }
       ];
 
       global.fetch.mockResolvedValueOnce({
@@ -103,7 +103,7 @@ describe('Task Actions', () => {
 
     test('should fetch tasks with due_date_filter this_week', async () => {
       const mockTasks = [
-        { id: 1, title: 'This Week Task', completed: false, priority: 'low', created_at: '2024-01-01', due_date: '2024-01-18' }
+        { id: 1, title: 'This Week Task', completed: false, priority: 'low', created_at: '2024-01-01', due_date: '2024-01-18', category: null }
       ];
 
       global.fetch.mockResolvedValueOnce({
@@ -114,6 +114,22 @@ describe('Task Actions', () => {
       const result = await getTasks({ due_date_filter: 'this_week' });
 
       expect(global.fetch).toHaveBeenCalledWith('http://localhost:3001/tasks?due_date_filter=this_week', { cache: 'no-store' });
+      expect(result).toEqual(mockTasks);
+    });
+
+    test('should fetch tasks with category filter', async () => {
+      const mockTasks = [
+        { id: 1, title: 'Work Task', completed: false, priority: 'high', created_at: '2024-01-01', due_date: null, category: 'Work' }
+      ];
+
+      global.fetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => mockTasks,
+      });
+
+      const result = await getTasks({ category: 'Work' });
+
+      expect(global.fetch).toHaveBeenCalledWith('http://localhost:3001/tasks?category=Work', { cache: 'no-store' });
       expect(result).toEqual(mockTasks);
     });
 
@@ -152,7 +168,7 @@ describe('Task Actions', () => {
     test('should create a task with title and due_date', async () => {
       global.fetch.mockResolvedValueOnce({
         ok: true,
-        json: async () => ({ id: 1, title: 'New Task', priority: 'medium', completed: false, due_date: '2025-01-15' }),
+        json: async () => ({ id: 1, title: 'New Task', priority: 'medium', completed: false, due_date: '2025-01-15', category: null }),
       });
 
       const formData = new FormData();
@@ -167,6 +183,29 @@ describe('Task Actions', () => {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ title: 'New Task', due_date: '2025-01-15' }),
+        })
+      );
+      expect(revalidatePath).toHaveBeenCalledWith('/');
+    });
+
+    test('should create a task with title and category', async () => {
+      global.fetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ id: 1, title: 'Work Task', priority: 'medium', completed: false, due_date: null, category: 'Work' }),
+      });
+
+      const formData = new FormData();
+      formData.append('title', 'Work Task');
+      formData.append('category', 'Work');
+
+      await createTask(formData);
+
+      expect(global.fetch).toHaveBeenCalledWith(
+        'http://localhost:3001/tasks',
+        expect.objectContaining({
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title: 'Work Task', category: 'Work' }),
         })
       );
       expect(revalidatePath).toHaveBeenCalledWith('/');
@@ -272,7 +311,7 @@ describe('Task Actions', () => {
     test('should update task due_date', async () => {
       global.fetch.mockResolvedValueOnce({
         ok: true,
-        json: async () => ({ id: 1, title: 'Task', completed: false, priority: 'medium', due_date: '2025-01-15' }),
+        json: async () => ({ id: 1, title: 'Task', completed: false, priority: 'medium', due_date: '2025-01-15', category: null }),
       });
 
       await updateTaskDueDate(1, '2025-01-15');
@@ -291,7 +330,7 @@ describe('Task Actions', () => {
     test('should clear task due_date with null', async () => {
       global.fetch.mockResolvedValueOnce({
         ok: true,
-        json: async () => ({ id: 1, title: 'Task', completed: false, priority: 'medium', due_date: null }),
+        json: async () => ({ id: 1, title: 'Task', completed: false, priority: 'medium', due_date: null, category: null }),
       });
 
       await updateTaskDueDate(1, null);
@@ -302,6 +341,46 @@ describe('Task Actions', () => {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ due_date: null }),
+        })
+      );
+      expect(revalidatePath).toHaveBeenCalledWith('/');
+    });
+  });
+
+  describe('updateTaskCategory', () => {
+    test('should update task category', async () => {
+      global.fetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ id: 1, title: 'Task', completed: false, priority: 'medium', due_date: null, category: 'Work' }),
+      });
+
+      await updateTaskCategory(1, 'Work');
+
+      expect(global.fetch).toHaveBeenCalledWith(
+        'http://localhost:3001/tasks/1',
+        expect.objectContaining({
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ category: 'Work' }),
+        })
+      );
+      expect(revalidatePath).toHaveBeenCalledWith('/');
+    });
+
+    test('should clear task category with null', async () => {
+      global.fetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ id: 1, title: 'Task', completed: false, priority: 'medium', due_date: null, category: null }),
+      });
+
+      await updateTaskCategory(1, null);
+
+      expect(global.fetch).toHaveBeenCalledWith(
+        'http://localhost:3001/tasks/1',
+        expect.objectContaining({
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ category: null }),
         })
       );
       expect(revalidatePath).toHaveBeenCalledWith('/');
@@ -337,6 +416,19 @@ describe('Task Actions', () => {
       const url = `http://localhost:3001/tasks?${params.toString()}`;
       
       expect(url).toContain('due_date_filter=overdue');
+    });
+
+    test('should build correct URL with category filter', () => {
+      const filters = { category: 'Work' };
+      const params = new URLSearchParams();
+      
+      if (filters.category) {
+        params.append('category', filters.category);
+      }
+
+      const url = `http://localhost:3001/tasks?${params.toString()}`;
+      
+      expect(url).toContain('category=Work');
     });
 
     test('should handle empty filters', () => {

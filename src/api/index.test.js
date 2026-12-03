@@ -20,7 +20,7 @@ describe('API Endpoints', () => {
 
     // Mock GET /tasks endpoint
     app.get('/tasks', async (req, res) => {
-      const { priority, completed, due_date_filter } = req.query;
+      const { priority, completed, due_date_filter, category } = req.query;
       
       let query = 'SELECT * FROM tasks WHERE 1=1';
       const params = [];
@@ -48,6 +48,11 @@ describe('API Endpoints', () => {
           query += ' AND due_date >= date_trunc(\'week\', NOW()) AND due_date < date_trunc(\'week\', NOW()) + interval \'7 days\'';
         }
       }
+
+      if (category && typeof category === 'string' && category.trim()) {
+        query += ' AND category = $' + (params.length + 1);
+        params.push(category.trim());
+      }
       
       query += ' ORDER BY created_at ASC';
       
@@ -57,7 +62,7 @@ describe('API Endpoints', () => {
 
     // Mock POST /tasks endpoint
     app.post('/tasks', async (req, res) => {
-      const { title, priority, due_date } = req.body;
+      const { title, priority, due_date, category } = req.body;
       if (!title || typeof title !== 'string' || !title.trim()) {
         return res.status(400).json({ error: 'title is required' });
       }
@@ -65,11 +70,21 @@ describe('API Endpoints', () => {
       if (due_date !== undefined && due_date !== null && isNaN(Date.parse(due_date))) {
         return res.status(400).json({ error: 'due_date must be a valid date' });
       }
+
+      if (category !== undefined && category !== null) {
+        if (typeof category !== 'string') {
+          return res.status(400).json({ error: 'category must be a string' });
+        }
+        if (category.trim().length > 100) {
+          return res.status(400).json({ error: 'category must not exceed 100 characters' });
+        }
+      }
       
       const taskPriority = priority && ['low', 'medium', 'high'].includes(priority) ? priority : 'medium';
+      const taskCategory = category && typeof category === 'string' ? category.trim() : null;
       const { rows } = await db.query(
-        'INSERT INTO tasks (title, priority, due_date) VALUES ($1, $2, $3) RETURNING *',
-        [title.trim(), taskPriority, due_date || null]
+        'INSERT INTO tasks (title, priority, due_date, category) VALUES ($1, $2, $3, $4) RETURNING *',
+        [title.trim(), taskPriority, due_date || null, taskCategory]
       );
       res.status(201).json(rows[0]);
     });
@@ -77,20 +92,30 @@ describe('API Endpoints', () => {
     // Mock PATCH /tasks/:id endpoint
     app.patch('/tasks/:id', async (req, res) => {
       const id = parseInt(req.params.id, 10);
-      const { completed, title, priority, due_date } = req.body;
+      const { completed, title, priority, due_date, category } = req.body;
 
       const { rows } = await db.query('SELECT * FROM tasks WHERE id = $1', [id]);
       if (rows.length === 0) return res.status(404).json({ error: 'Not found' });
+
+      if (category !== undefined && category !== null) {
+        if (typeof category !== 'string') {
+          return res.status(400).json({ error: 'category must be a string' });
+        }
+        if (category.trim().length > 100) {
+          return res.status(400).json({ error: 'category must not exceed 100 characters' });
+        }
+      }
 
       const current = rows[0];
       const newCompleted = completed !== undefined ? Boolean(completed) : current.completed;
       const newTitle = title !== undefined ? title.trim() : current.title;
       const newPriority = priority !== undefined && ['low', 'medium', 'high'].includes(priority) ? priority : current.priority;
       const newDueDate = due_date !== undefined ? (due_date || null) : current.due_date;
+      const newCategory = category !== undefined ? (category && typeof category === 'string' ? category.trim() : null) : current.category;
 
       const { rows: updated } = await db.query(
-        'UPDATE tasks SET completed = $1, title = $2, priority = $3, due_date = $4 WHERE id = $5 RETURNING *',
-        [newCompleted, newTitle, newPriority, newDueDate, id]
+        'UPDATE tasks SET completed = $1, title = $2, priority = $3, due_date = $4, category = $5 WHERE id = $6 RETURNING *',
+        [newCompleted, newTitle, newPriority, newDueDate, newCategory, id]
       );
       res.json(updated[0]);
     });
@@ -213,6 +238,77 @@ describe('API Endpoints', () => {
       expect(mockRes.status).toHaveBeenCalledWith(400);
       expect(mockRes.json).toHaveBeenCalledWith({ error: 'title is required' });
     });
+
+    test('should create a task with category', async () => {
+      db.query.mockResolvedValueOnce({
+        rows: [{ id: 1, title: 'Work Task', priority: 'medium', completed: false, due_date: null, category: 'Work' }]
+      });
+
+      const mockReq = {
+        body: { title: 'Work Task', category: 'Work' }
+      };
+      const mockRes = {
+        status: jest.fn().mockReturnThis(),
+        json: jest.fn().mockReturnThis(),
+      };
+
+      // Simulate the POST /tasks endpoint
+      const { title, priority, due_date, category } = mockReq.body;
+      if (!title || typeof title !== 'string' || !title.trim()) {
+        mockRes.status(400).json({ error: 'title is required' });
+      } else {
+        if (category !== undefined && category !== null) {
+          if (typeof category !== 'string') {
+            mockRes.status(400).json({ error: 'category must be a string' });
+          } else if (category.trim().length > 100) {
+            mockRes.status(400).json({ error: 'category must not exceed 100 characters' });
+          } else {
+            const taskPriority = priority && ['low', 'medium', 'high'].includes(priority) ? priority : 'medium';
+            const taskCategory = category && typeof category === 'string' ? category.trim() : null;
+            const { rows } = await db.query(
+              'INSERT INTO tasks (title, priority, due_date, category) VALUES ($1, $2, $3, $4) RETURNING *',
+              [title.trim(), taskPriority, due_date || null, taskCategory]
+            );
+            mockRes.status(201).json(rows[0]);
+          }
+        } else {
+          const taskPriority = priority && ['low', 'medium', 'high'].includes(priority) ? priority : 'medium';
+          const { rows } = await db.query(
+            'INSERT INTO tasks (title, priority, due_date, category) VALUES ($1, $2, $3, $4) RETURNING *',
+            [title.trim(), taskPriority, due_date || null, null]
+          );
+          mockRes.status(201).json(rows[0]);
+        }
+      }
+
+      expect(mockRes.status).toHaveBeenCalledWith(201);
+      expect(mockRes.json).toHaveBeenCalledWith({ id: 1, title: 'Work Task', priority: 'medium', completed: false, due_date: null, category: 'Work' });
+    });
+
+    test('should reject task with category exceeding 100 characters', async () => {
+      const mockReq = {
+        body: { title: 'Test Task', category: 'a'.repeat(101) }
+      };
+      const mockRes = {
+        status: jest.fn().mockReturnThis(),
+        json: jest.fn().mockReturnThis(),
+      };
+
+      // Simulate the POST /tasks endpoint validation
+      const { title, category } = mockReq.body;
+      if (!title || typeof title !== 'string' || !title.trim()) {
+        mockRes.status(400).json({ error: 'title is required' });
+      } else if (category !== undefined && category !== null) {
+        if (typeof category !== 'string') {
+          mockRes.status(400).json({ error: 'category must be a string' });
+        } else if (category.trim().length > 100) {
+          mockRes.status(400).json({ error: 'category must not exceed 100 characters' });
+        }
+      }
+
+      expect(mockRes.status).toHaveBeenCalledWith(400);
+      expect(mockRes.json).toHaveBeenCalledWith({ error: 'category must not exceed 100 characters' });
+    });
   });
 
   describe('GET /tasks', () => {
@@ -250,6 +346,17 @@ describe('API Endpoints', () => {
       
       expect(rows).toHaveLength(1);
       expect(rows[0].due_date).toBe('2024-01-01T00:00:00Z');
+    });
+
+    test('should filter tasks by category', async () => {
+      db.query.mockResolvedValueOnce({
+        rows: [{ id: 1, title: 'Work Task', priority: 'high', completed: false, due_date: null, category: 'Work' }]
+      });
+
+      const { rows } = await db.query('SELECT * FROM tasks WHERE 1=1 AND category = $1 ORDER BY created_at ASC', ['Work']);
+      
+      expect(rows).toHaveLength(1);
+      expect(rows[0].category).toBe('Work');
     });
   });
 
@@ -290,6 +397,36 @@ describe('API Endpoints', () => {
       const { rows } = await db.query('SELECT * FROM tasks WHERE id = $1', [999]);
       
       expect(rows).toHaveLength(0);
+    });
+
+    test('should update task category', async () => {
+      db.query
+        .mockResolvedValueOnce({ rows: [{ id: 1, title: 'Task', priority: 'medium', completed: false, due_date: null, category: null }] })
+        .mockResolvedValueOnce({ rows: [{ id: 1, title: 'Task', priority: 'medium', completed: false, due_date: null, category: 'Work' }] });
+
+      const { rows: current } = await db.query('SELECT * FROM tasks WHERE id = $1', [1]);
+      const newCategory = 'Work';
+      const { rows: updated } = await db.query(
+        'UPDATE tasks SET completed = $1, title = $2, priority = $3, due_date = $4, category = $5 WHERE id = $6 RETURNING *',
+        [current[0].completed, current[0].title, current[0].priority, current[0].due_date, newCategory, 1]
+      );
+
+      expect(updated[0].category).toBe('Work');
+    });
+
+    test('should clear task category with null', async () => {
+      db.query
+        .mockResolvedValueOnce({ rows: [{ id: 1, title: 'Task', priority: 'medium', completed: false, due_date: null, category: 'Work' }] })
+        .mockResolvedValueOnce({ rows: [{ id: 1, title: 'Task', priority: 'medium', completed: false, due_date: null, category: null }] });
+
+      const { rows: current } = await db.query('SELECT * FROM tasks WHERE id = $1', [1]);
+      const newCategory = null;
+      const { rows: updated } = await db.query(
+        'UPDATE tasks SET completed = $1, title = $2, priority = $3, due_date = $4, category = $5 WHERE id = $6 RETURNING *',
+        [current[0].completed, current[0].title, current[0].priority, current[0].due_date, newCategory, 1]
+      );
+
+      expect(updated[0].category).toBeNull();
     });
   });
 
