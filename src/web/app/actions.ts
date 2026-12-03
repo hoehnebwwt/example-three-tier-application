@@ -11,12 +11,14 @@ export type Task = {
   priority: 'low' | 'medium' | 'high';
   created_at: string;
   due_date?: string | null;
+  category?: string | null;
 };
 
 export type FilterOptions = {
   priority?: 'low' | 'medium' | 'high';
   completed?: boolean;
   due_date_filter?: 'overdue' | 'today' | 'this_week';
+  category?: string;
 };
 
 export async function getTasks(filters?: FilterOptions): Promise<Task[]> {
@@ -30,6 +32,9 @@ export async function getTasks(filters?: FilterOptions): Promise<Task[]> {
   if (filters?.due_date_filter) {
     params.append('due_date_filter', filters.due_date_filter);
   }
+  if (filters?.category) {
+    params.append('category', filters.category);
+  }
   
   const url = params.toString() ? `${API_URL}/tasks?${params.toString()}` : `${API_URL}/tasks`;
   const res = await fetch(url, { cache: 'no-store' });
@@ -40,9 +45,13 @@ export async function getTasks(filters?: FilterOptions): Promise<Task[]> {
 export async function createTask(formData: FormData) {
   const title = formData.get('title') as string;
   const due_date = formData.get('due_date') as string | null;
+  const category = formData.get('category') as string | null;
   const body: any = { title };
   if (due_date) {
     body.due_date = due_date;
+  }
+  if (category) {
+    body.category = category;
   }
   await fetch(`${API_URL}/tasks`, {
     method: 'POST',
@@ -75,6 +84,15 @@ export async function updateTaskDueDate(id: number, due_date: string | null) {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ due_date }),
+  });
+  revalidatePath('/');
+}
+
+export async function updateTaskCategory(id: number, category: string | null) {
+  await fetch(`${API_URL}/tasks/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ category }),
   });
   revalidatePath('/');
 }

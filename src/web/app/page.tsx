@@ -1,13 +1,14 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { getTasks, createTask, toggleTask, updateTaskPriority, updateTaskDueDate, deleteTask, type Task, type FilterOptions } from './actions';
+import { getTasks, createTask, toggleTask, updateTaskPriority, updateTaskDueDate, updateTaskCategory, deleteTask, type Task, type FilterOptions } from './actions';
 
 export default function Home() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [filters, setFilters] = useState<FilterOptions>({});
   const [loading, setLoading] = useState(true);
   const [editingDueDateId, setEditingDueDateId] = useState<number | null>(null);
+  const [editingCategoryId, setEditingCategoryId] = useState<number | null>(null);
 
   useEffect(() => {
     const loadTasks = async () => {
@@ -79,6 +80,14 @@ export default function Home() {
     setTasks(data);
   };
 
+  const handleUpdateCategory = async (id: number, category: string | null) => {
+    await updateTaskCategory(id, category);
+    setEditingCategoryId(null);
+    // Reload tasks after update
+    const data = await getTasks(filters);
+    setTasks(data);
+  };
+
   const handleDeleteTask = async (id: number) => {
     await deleteTask(id);
     // Reload tasks after deletion
@@ -110,15 +119,28 @@ export default function Home() {
               Add
             </button>
           </div>
-          <div>
-            <label className="block text-sm text-zinc-600 dark:text-zinc-400 mb-2">
-              Due Date (optional)
-            </label>
-            <input
-              name="due_date"
-              type="date"
-              className="w-full rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 px-4 py-2 text-zinc-900 dark:text-zinc-50 focus:outline-none focus:ring-2 focus:ring-zinc-500"
-            />
+          <div className="flex gap-4 mb-4">
+            <div className="flex-1">
+              <label className="block text-sm text-zinc-600 dark:text-zinc-400 mb-2">
+                Due Date (optional)
+              </label>
+              <input
+                name="due_date"
+                type="date"
+                className="w-full rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 px-4 py-2 text-zinc-900 dark:text-zinc-50 focus:outline-none focus:ring-2 focus:ring-zinc-500"
+              />
+            </div>
+            <div className="flex-1">
+              <label className="block text-sm text-zinc-600 dark:text-zinc-400 mb-2">
+                Category (optional)
+              </label>
+              <input
+                name="category"
+                type="text"
+                placeholder="e.g., Work, Personal"
+                className="w-full rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 px-4 py-2 text-zinc-900 dark:text-zinc-50 placeholder-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-500"
+              />
+            </div>
           </div>
         </form>
 
@@ -162,7 +184,15 @@ export default function Home() {
             <option value="this_week">Due This Week</option>
           </select>
 
-          {(filters.priority || filters.completed !== undefined || filters.due_date_filter) && (
+          <input
+            type="text"
+            placeholder="Filter by category"
+            value={filters.category || ''}
+            onChange={(e) => handleFilterChange({ ...filters, category: e.target.value || undefined })}
+            className="rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 px-3 py-2 text-sm text-zinc-900 dark:text-zinc-50 placeholder-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-500"
+          />
+
+          {(filters.priority || filters.completed !== undefined || filters.due_date_filter || filters.category) && (
             <button
               onClick={() => handleFilterChange({})}
               className="rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 px-3 py-2 text-sm text-zinc-900 dark:text-zinc-50 hover:bg-zinc-100 dark:hover:bg-zinc-700 transition-colors"
@@ -225,6 +255,11 @@ export default function Home() {
                   <option value="medium">Medium</option>
                   <option value="high">High</option>
                 </select>
+                {task.category && (
+                  <span className="text-xs px-2 py-1 rounded font-medium bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-100">
+                    {task.category}
+                  </span>
+                )}
                 <button
                   onClick={() => handleDeleteTask(task.id)}
                   className="flex-shrink-0 text-zinc-400 hover:text-red-600 dark:hover:text-red-400 transition-colors"
@@ -265,6 +300,39 @@ export default function Home() {
                   className="text-left text-xs text-zinc-500 dark:text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-300 transition-colors"
                 >
                   {task.due_date ? `Due: ${formatDueDate(task.due_date)}` : 'Set due date'}
+                </button>
+              )}
+
+              {/* Category display and editing */}
+              {editingCategoryId === task.id ? (
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="Enter category or leave blank"
+                    defaultValue={task.category || ''}
+                    onBlur={(e) => {
+                      handleUpdateCategory(task.id, e.target.value || null);
+                    }}
+                    onChange={(e) => {
+                      if (e.key === 'Enter') {
+                        handleUpdateCategory(task.id, e.currentTarget.value || null);
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        handleUpdateCategory(task.id, e.currentTarget.value || null);
+                      }
+                    }}
+                    autoFocus
+                    className="flex-1 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 px-3 py-1 text-sm text-zinc-900 dark:text-zinc-50 focus:outline-none focus:ring-2 focus:ring-zinc-500"
+                  />
+                </div>
+              ) : (
+                <button
+                  onClick={() => setEditingCategoryId(task.id)}
+                  className="text-left text-xs text-zinc-500 dark:text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-300 transition-colors"
+                >
+                  {task.category ? `Category: ${task.category}` : 'Set category'}
                 </button>
               )}
             </li>
